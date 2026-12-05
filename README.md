@@ -8,8 +8,8 @@ friends and chosen families to share recipes, cooking experiences and food memor
 | Stage | What | Status |
 |---|---|---|
 | 1. Foundation | Database, privacy rules, sign-up/log-in, design system, app frame, home feed (read-only) | ✅ Done |
-| 2. Core | Family invitations UI, creating recipes (photo / typed / both), cookbooks, recipe pages | Next |
-| 3. Social | Likes, comments & replies, "I made this", saving, notifications, settings | Planned |
+| 2. Core | Family invitations UI, creating recipes (photo / typed / both), cookbooks, recipe pages | ✅ Done |
+| 3. Social | Likes, comments & replies, "I made this", saving, notifications, settings, recipe editing | ✅ Done |
 | Later | Private messaging, saved-recipe collections | Phase 2 |
 
 ## How privacy works

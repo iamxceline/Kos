@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { FeedRecipe, FeedRecreation, Person } from "@/lib/feed";
 import { CATEGORY_LABELS, friendlyDate, possessive } from "@/lib/format";
-import { BookmarkIcon, CommentIcon, HeartIcon, PotIcon, ShareIcon } from "./icons";
+import { CommentIcon, PotIcon } from "./icons";
+import { LikeButton, SaveButton, ShareButton } from "./recipe-actions";
 import { PrivateImage } from "./private-image";
 import { Avatar } from "./ui";
 
@@ -32,24 +33,19 @@ function ActionBar({ recipe }: { recipe: FeedRecipe }) {
   return (
     <div className="flex items-center justify-between gap-2 px-3">
       <div className="flex items-center">
-        <button type="button" className={action}>
-          <HeartIcon size={22} />
-          <span className="sr-only sm:not-sr-only">Like</span>
-          {recipe.likes > 0 && <span className="text-ink-soft">{recipe.likes}</span>}
-        </button>
+        <LikeButton recipeId={recipe.id} liked={recipe.likedByMe} count={recipe.likes} />
         <Link href={`/recipes/${recipe.id}#comments`} className={action}>
           <CommentIcon size={22} />
           <span className="sr-only sm:not-sr-only">Comment</span>
-          {recipe.comments > 0 && <span className="text-ink-soft">{recipe.comments}</span>}
+          {recipe.comments > 0 && (
+            <span className="text-ink-soft">
+              {recipe.comments}
+              <span className="sr-only"> {recipe.comments === 1 ? "comment" : "comments"}</span>
+            </span>
+          )}
         </Link>
-        <button type="button" className={action}>
-          <BookmarkIcon size={22} />
-          <span className="sr-only sm:not-sr-only">Save</span>
-        </button>
-        <button type="button" className={action}>
-          <ShareIcon size={22} />
-          <span className="sr-only sm:not-sr-only">Share</span>
-        </button>
+        <SaveButton recipeId={recipe.id} saved={recipe.savedByMe} />
+        <ShareButton recipeId={recipe.id} title={recipe.title} />
       </div>
       <Link
         href={`/recipes/${recipe.id}/made-it`}

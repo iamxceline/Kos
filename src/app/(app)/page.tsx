@@ -4,14 +4,16 @@ import { getFeed } from "@/lib/feed";
 import { getCurrentProfile } from "@/lib/supabase/server";
 
 export default async function HomePage() {
-  const [profile, feed] = await Promise.all([getCurrentProfile(), getFeed()]);
+  const profile = await getCurrentProfile();
+  if (!profile) return null;
+  const feed = await getFeed(profile.id);
 
   return (
     <>
       <div className="px-5 pt-8 pb-2">
         <p className="eyebrow">Your family table</p>
         <h1 className="mt-2 text-[2.2rem]">
-          What&rsquo;s cooking, <span className="voice text-paprika">{profile?.display_name}</span>?
+          What&rsquo;s cooking, <span className="voice text-paprika">{profile.display_name}</span>?
         </h1>
       </div>
 

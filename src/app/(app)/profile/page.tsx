@@ -86,7 +86,12 @@ export default async function ProfilePage({ searchParams }: PageProps<"/profile"
         <h2 id="account" className="eyebrow">
           Account
         </h2>
-        <p className="mt-3 text-ink-soft">Notification settings are coming in the next stage.</p>
+        <Link
+          href="/notifications/settings"
+          className="mt-3 flex min-h-12 items-center justify-between border-y border-line py-2 font-semibold hover:text-paprika"
+        >
+          Notification settings <span aria-hidden="true">→</span>
+        </Link>
         <form action={signOut} className="mt-6">
           <Button type="submit" variant="secondary" className="w-full">
             Log out

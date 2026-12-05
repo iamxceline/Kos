@@ -17,6 +17,8 @@ export type FeedRecipe = {
   likes: number;
   comments: number;
   recreations: number;
+  likedByMe: boolean;
+  savedByMe: boolean;
 };
 
 export type FeedRecreation = {
@@ -38,7 +40,7 @@ const PERSON = "id, username, display_name, avatar_path";
  * The home feed, newest first. Every query runs as the signed-in person, so the
  * database decides what's included; nothing here widens access.
  */
-export async function getFeed(limit = 30): Promise<FeedItem[]> {
+export async function getFeed(viewerId: string, limit = 30): Promise<FeedItem[]> {
   const supabase = await createClient();
 
   const { data: items } = await supabase
@@ -51,7 +53,7 @@ export async function getFeed(limit = 30): Promise<FeedItem[]> {
   const recipeIds = [...new Set(items.map((i) => i.recipe_id))];
   const recreationIds = items.filter((i) => i.kind === "recreation").map((i) => i.item_id);
 
-  const [recipesRes, recreationsRes, likesRes, commentsRes, recreationCountRes] = await Promise.all([
+  const [recipesRes, recreationsRes, likesRes, commentsRes, recreationCountRes, savedRes] = await Promise.all([
     supabase
       .from("recipes")
       .select(
@@ -70,10 +72,14 @@ export async function getFeed(limit = 30): Promise<FeedItem[]> {
           )
           .in("id", recreationIds)
       : Promise.resolve({ data: [] as never[] }),
-    supabase.from("likes").select("recipe_id").in("recipe_id", recipeIds),
+    supabase.from("likes").select("recipe_id, user_id").in("recipe_id", recipeIds),
     supabase.from("comments").select("recipe_id").in("recipe_id", recipeIds),
     supabase.from("recreations").select("recipe_id").in("recipe_id", recipeIds),
+    // People can only ever read their own saves.
+    supabase.from("saved_recipes").select("recipe_id").in("recipe_id", recipeIds),
   ]);
+  const likedByMe = new Set(likesRes.data?.filter((l) => l.user_id === viewerId).map((l) => l.recipe_id));
+  const savedByMe = new Set(savedRes.data?.map((s) => s.recipe_id));
 
   const tally = (rows: { recipe_id: string }[] | null) => {
     const m = new Map<string, number>();
@@ -130,6 +136,8 @@ export async function getFeed(limit = 30): Promise<FeedItem[]> {
         likes: likeCounts.get(recipe.id) ?? 0,
         comments: commentCounts.get(recipe.id) ?? 0,
         recreations: recreationCounts.get(recipe.id) ?? 0,
+        likedByMe: likedByMe.has(recipe.id),
+        savedByMe: savedByMe.has(recipe.id),
       });
     } else {
       const rc = recreations.get(item.item_id);

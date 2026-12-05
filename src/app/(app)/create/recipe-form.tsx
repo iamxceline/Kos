@@ -3,16 +3,39 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { PhotoPicker, type PickedPhoto } from "@/components/photo-picker";
-import { Button, Field, FormMessage, Select, TextArea } from "@/components/ui";
+import { Button, Field, FormMessage, Select, TextArea, mediaUrl } from "@/components/ui";
 import { CATEGORY_LABELS } from "@/lib/format";
 import { uploadPhoto } from "@/lib/upload";
-import { publishRecipe } from "./actions";
+import { publishRecipe, updateRecipe } from "./actions";
 
-export function RecipeForm({ userId }: { userId: string }) {
+/** The fields of a saved recipe, when the form is used to edit one. */
+export type EditableRecipe = {
+  id: string;
+  title: string;
+  story: string | null;
+  body: string | null;
+  ingredients: string | null;
+  instructions: string | null;
+  prep_minutes: number | null;
+  cook_minutes: number | null;
+  servings: string | null;
+  notes: string | null;
+  category: string | null;
+  cards: string[];
+  meals: string[];
+};
+
+const saved = (paths: string[] = []): PickedPhoto[] =>
+  paths.map((path) => ({ id: path, path, url: mediaUrl("recipe-media", path) }));
+
+export function RecipeForm({ userId, recipe }: { userId: string; recipe?: EditableRecipe }) {
   const router = useRouter();
-  const [cards, setCards] = useState<PickedPhoto[]>([]);
-  const [meals, setMeals] = useState<PickedPhoto[]>([]);
-  const [structured, setStructured] = useState(false);
+  const editing = !!recipe;
+  const [cards, setCards] = useState<PickedPhoto[]>(() => saved(recipe?.cards));
+  const [meals, setMeals] = useState<PickedPhoto[]>(() => saved(recipe?.meals));
+  const [structured, setStructured] = useState(!!(recipe?.ingredients || recipe?.instructions));
+  // A recipe can have both free text and separate fields; never hide saved text.
+  const showBody = !structured || !!recipe?.body;
   const [carriedText, setCarriedText] = useState("");
 
   // Switching to separate fields carries anything already typed into "Method".
@@ -64,12 +87,18 @@ export function RecipeForm({ userId }: { userId: string }) {
         ...meals.map((p) => ({ p, kind: "meal" as const })),
       ];
       const media: { path: string; kind: "handwritten" | "meal" }[] = [];
-      for (const [i, { p, kind }] of all.entries()) {
-        setStatus(`Uploading photo ${i + 1} of ${all.length}…`);
-        media.push({ path: await uploadPhoto(p.file, userId), kind });
+      const uploads = all.filter(({ p }) => p.file).length;
+      let uploaded = 0;
+      for (const { p, kind } of all) {
+        if (p.path) {
+          media.push({ path: p.path, kind });
+          continue;
+        }
+        setStatus(`Uploading photo ${++uploaded} of ${uploads}…`);
+        media.push({ path: await uploadPhoto(p.file!, userId), kind });
       }
-      setStatus("Adding it to your cookbook…");
-      const result = await publishRecipe({
+      setStatus(editing ? "Saving your changes…" : "Adding it to your cookbook…");
+      const fields = {
         title,
         body,
         ingredients,
@@ -81,7 +110,15 @@ export function RecipeForm({ userId }: { userId: string }) {
         cook_minutes: text("cook") ? Number(text("cook")) : null,
         category: text("category"),
         media,
-      });
+      };
+      if (recipe) {
+        const result = await updateRecipe(recipe.id, fields);
+        if (result.error) return fail(result.error);
+        setStatus("Saved!");
+        router.push(`/recipes/${recipe.id}?edited=1`);
+        return;
+      }
+      const result = await publishRecipe(fields);
       if (result.error || !result.id) return fail(result.error ?? "Something went wrong.");
       setStatus("Published!");
       router.push(`/recipes/${result.id}?new=1`);
@@ -99,6 +136,7 @@ export function RecipeForm({ userId }: { userId: string }) {
         placeholder="Gogo’s dombolo"
         required
         maxLength={140}
+        defaultValue={recipe?.title}
         error={titleError}
       />
 
@@ -120,15 +158,17 @@ export function RecipeForm({ userId }: { userId: string }) {
           onChange={setCards}
         />
 
-        <div className={structured ? "hidden" : "flex flex-col gap-6"}>
+        <div className={showBody ? "flex flex-col gap-6" : "hidden"}>
           <TextArea
             id="body"
             name="body"
-            label="Or type the recipe"
+            label={structured ? "In your own words" : "Or type the recipe"}
             hint="Just write it the way you’d tell it."
             rows={8}
             maxLength={20000}
+            defaultValue={recipe?.body ?? undefined}
           />
+          {!structured && (
           <button
             type="button"
             onClick={switchToStructured}
@@ -136,6 +176,7 @@ export function RecipeForm({ userId }: { userId: string }) {
           >
             Prefer separate ingredients and method?
           </button>
+          )}
         </div>
         {structured && (
           <>
@@ -146,6 +187,7 @@ export function RecipeForm({ userId }: { userId: string }) {
               hint="One per line."
               rows={6}
               maxLength={10000}
+              defaultValue={recipe?.ingredients ?? undefined}
             />
             <TextArea
               id="instructions"
@@ -153,12 +195,12 @@ export function RecipeForm({ userId }: { userId: string }) {
               label="Method"
               rows={8}
               maxLength={20000}
-              defaultValue={carriedText}
+              defaultValue={recipe?.instructions ?? carriedText}
             />
             <div className="grid grid-cols-3 gap-3">
-              <Field id="prep" name="prep" label="Prep (mins)" type="number" inputMode="numeric" min={0} />
-              <Field id="cook" name="cook" label="Cook (mins)" type="number" inputMode="numeric" min={0} />
-              <Field id="servings" name="servings" label="Serves" maxLength={40} placeholder="4–6" />
+              <Field id="prep" name="prep" label="Prep (mins)" type="number" inputMode="numeric" min={0} defaultValue={recipe?.prep_minutes ?? undefined} />
+              <Field id="cook" name="cook" label="Cook (mins)" type="number" inputMode="numeric" min={0} defaultValue={recipe?.cook_minutes ?? undefined} />
+              <Field id="servings" name="servings" label="Serves" maxLength={40} placeholder="4–6" defaultValue={recipe?.servings ?? undefined} />
             </div>
           </>
         )}
@@ -180,6 +222,7 @@ export function RecipeForm({ userId }: { userId: string }) {
         hint="Optional. Who taught you? When do you make it? What does it remind you of?"
         rows={4}
         maxLength={5000}
+        defaultValue={recipe?.story ?? undefined}
       />
 
       <TextArea
@@ -189,9 +232,10 @@ export function RecipeForm({ userId }: { userId: string }) {
         hint="Optional. Substitutions, warnings, “don’t open the lid!”"
         rows={3}
         maxLength={5000}
+        defaultValue={recipe?.notes ?? undefined}
       />
 
-      <Select id="category" name="category" label="Kind of dish (optional)" defaultValue="">
+      <Select id="category" name="category" label="Kind of dish (optional)" defaultValue={recipe?.category ?? ""}>
         <option value="">Choose…</option>
         {Object.entries(CATEGORY_LABELS).map(([value, label]) => (
           <option key={value} value={value}>
@@ -206,9 +250,11 @@ export function RecipeForm({ userId }: { userId: string }) {
           {status}
         </p>
         <Button type="submit" disabled={busy}>
-          {busy ? "Publishing…" : "Share with my family"}
+          {busy ? (editing ? "Saving…" : "Publishing…") : editing ? "Save changes" : "Share with my family"}
         </Button>
-        <p className="text-center text-sm text-ink-soft">Only people in your family circle will see it.</p>
+        <p className="text-center text-sm text-ink-soft">
+          {editing ? "Your family will see the updated version." : "Only people in your family circle will see it."}
+        </p>
       </div>
     </form>
   );

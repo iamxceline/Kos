@@ -35,6 +35,7 @@ export type RecipeDetail = {
   notes: string | null;
   category: string | null;
   created_at: string;
+  updated_at: string;
   author: Person;
   cards: string[];
   meals: string[];
@@ -60,7 +61,7 @@ export async function getRecipe(id: string, viewerId: string): Promise<RecipeDet
     .from("recipes")
     .select(
       `id, title, story, body, ingredients, instructions, prep_minutes, cook_minutes, servings, notes,
-       category, created_at,
+       category, created_at, updated_at,
        author:profiles!recipes_author_id_fkey(${PERSON}),
        media:recipe_media(kind, storage_path, position)`,
     )

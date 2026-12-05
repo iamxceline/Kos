@@ -30,7 +30,7 @@ export function MadeItForm({ recipeId, userId, authorName }: { recipeId: string;
       const paths: string[] = [];
       for (const [i, p] of photos.entries()) {
         setStatus(`Uploading photo ${i + 1} of ${photos.length}…`);
-        paths.push(await uploadPhoto(p.file, userId));
+        paths.push(await uploadPhoto(p.file!, userId));
       }
       setStatus("Saving…");
       const result = await recordRecreation({ recipeId, caption, modifications, photos: paths });

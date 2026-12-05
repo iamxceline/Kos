@@ -5,8 +5,10 @@ import { ArrowLeftIcon, PotIcon } from "@/components/icons";
 import { PrivateImage } from "@/components/private-image";
 import { Avatar, ButtonLink, FormMessage, Ornament, mediaUrl } from "@/components/ui";
 import { CATEGORY_LABELS, friendlyDate, possessive } from "@/lib/format";
-import { getRecipe, type RecipeComment } from "@/lib/recipe";
+import { getRecipe } from "@/lib/recipe";
 import { getCurrentProfile } from "@/lib/supabase/server";
+import { LikeButton, SaveButton, ShareButton } from "@/components/recipe-actions";
+import { Comments } from "./comments";
 import { DeleteRecipe } from "./delete-recipe";
 
 export const metadata: Metadata = { title: "Recipe" };
@@ -31,30 +33,6 @@ function timing(mins: number | null) {
   return m ? `${h} hr ${m} min` : `${h} hr${h > 1 ? "s" : ""}`;
 }
 
-function Comment({ comment }: { comment: RecipeComment }) {
-  return (
-    <li className="flex gap-3">
-      <Avatar name={comment.author.display_name} path={comment.author.avatar_path} size={36} />
-      <div className="min-w-0 flex-1">
-        <p className="text-[0.95rem]">
-          <Link href={`/people/${comment.author.username}`} className="font-semibold hover:text-paprika">
-            {comment.author.display_name}
-          </Link>{" "}
-          <span className="text-sm text-ink-soft">· {friendlyDate(comment.created_at)}</span>
-        </p>
-        <p className="mt-0.5 whitespace-pre-line">{comment.body}</p>
-        {comment.replies.length > 0 && (
-          <ul className="mt-4 space-y-4 border-l-2 border-line pl-4">
-            {comment.replies.map((r) => (
-              <Comment key={r.id} comment={r} />
-            ))}
-          </ul>
-        )}
-      </div>
-    </li>
-  );
-}
-
 export default async function RecipePage({ params, searchParams }: PageProps<"/recipes/[id]">) {
   const [{ id }, query, viewer] = await Promise.all([params, searchParams, getCurrentProfile()]);
   if (!viewer) notFound();
@@ -62,6 +40,8 @@ export default async function RecipePage({ params, searchParams }: PageProps<"/r
   if (!recipe) notFound();
 
   const isAuthor = recipe.author.id === viewer.id;
+  // Small automatic changes happen right after publishing; only count real edits.
+  const edited = new Date(recipe.updated_at).getTime() - new Date(recipe.created_at).getTime() > 60_000;
   const [hero, ...moreMeals] = recipe.meals;
   const times = [
     ["Prep", timing(recipe.prep_minutes)],
@@ -77,9 +57,11 @@ export default async function RecipePage({ params, searchParams }: PageProps<"/r
         </Link>
       </div>
 
-      {query.new && (
+      {(query.new || query.edited) && (
         <div className="px-5 pb-4">
-          <FormMessage tone="info">Published! Your family can see it now.</FormMessage>
+          <FormMessage tone="info">
+            {query.new ? "Published! Your family can see it now." : "Saved. Your family will see the updated recipe."}
+          </FormMessage>
         </div>
       )}
 
@@ -112,6 +94,7 @@ export default async function RecipePage({ params, searchParams }: PageProps<"/r
             </Link>
             <span className="block text-sm text-ink-soft">
               <time dateTime={recipe.created_at}>{friendlyDate(recipe.created_at)}</time>
+              {edited && <> · updated {friendlyDate(recipe.updated_at)}</>}
             </span>
           </p>
         </div>
@@ -216,17 +199,22 @@ export default async function RecipePage({ params, searchParams }: PageProps<"/r
         <ButtonLink href={`/recipes/${recipe.id}/made-it`} variant="secondary" className="w-full">
           <PotIcon size={22} /> I made this
         </ButtonLink>
+        <div className="mt-3 flex items-center justify-center gap-1">
+          <LikeButton recipeId={recipe.id} liked={recipe.likedByMe} count={recipe.likedBy.length} showLabel />
+          <SaveButton recipeId={recipe.id} saved={recipe.savedByMe} showLabel />
+          <ShareButton recipeId={recipe.id} title={recipe.title} showLabel />
+        </div>
         {recipe.likedBy.length > 0 && (
-          <p className="mt-4 text-center text-sm text-ink-soft">
-            Loved by {recipe.likedBy.map((p) => p.display_name).join(", ")}
+          <p className="mt-2 text-center text-sm text-ink-soft">
+            Liked by {recipe.likedBy.map((p) => (p.id === viewer.id ? "you" : p.display_name)).join(", ")}
           </p>
         )}
       </div>
 
       <Ornament className="mx-5 my-12" />
 
-      <section aria-labelledby="made" className="px-5">
-        <h2 id="made" className="voice text-[1.6rem]">
+      <section id="made" aria-labelledby="made-heading" className="scroll-mt-20 px-5">
+        <h2 id="made-heading" className="voice text-[1.6rem]">
           Made by the family
         </h2>
         {recipe.recreations.length === 0 ? (
@@ -268,19 +256,21 @@ export default async function RecipePage({ params, searchParams }: PageProps<"/r
         <h2 id="talk" className="voice text-[1.6rem]">
           Questions &amp; conversation
         </h2>
-        {recipe.comments.length === 0 ? (
-          <p className="mt-2 text-ink-soft">No comments yet.</p>
-        ) : (
-          <ul className="mt-5 space-y-6">
-            {recipe.comments.map((c) => (
-              <Comment key={c.id} comment={c} />
-            ))}
-          </ul>
-        )}
+        <Comments
+          recipeId={recipe.id}
+          comments={recipe.comments}
+          viewerId={viewer.id}
+          viewerName={viewer.display_name}
+          viewerAvatar={viewer.avatar_path}
+          isAuthor={isAuthor}
+        />
       </section>
 
       {isAuthor && (
-        <div className="mt-14 border-t border-line px-5 pt-6">
+        <div className="mt-14 flex flex-wrap items-start justify-between gap-4 border-t border-line px-5 pt-6">
+          <ButtonLink href={`/recipes/${recipe.id}/edit`} variant="secondary">
+            Edit recipe
+          </ButtonLink>
           <DeleteRecipe id={recipe.id} title={recipe.title} />
         </div>
       )}

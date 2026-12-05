@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Avatar, Button, Field, FormMessage, TextArea } from "@/components/ui";
 import type { Profile } from "@/lib/supabase/server";
 import { uploadPhoto } from "@/lib/upload";
@@ -15,6 +15,20 @@ export function ProfileForm({ profile }: { profile: Profile }) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ProfileResult>({});
   const [name, setName] = useState(profile.display_name);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  function choose(file: File | undefined) {
+    if (!file) return;
+    setPhoto({ file, url: URL.createObjectURL(file) });
+    setRemovePhoto(false);
+    // Clear the input so choosing the same photo again still registers.
+    if (fileInput.current) fileInput.current.value = "";
+  }
+
+  // A photo picked on a slow connection, before the page finished loading.
+  useEffect(() => {
+    choose(fileInput.current?.files?.[0]);
+  }, []);
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -54,17 +68,12 @@ export function ProfileForm({ profile }: { profile: Profile }) {
         )}
         <div className="flex gap-4">
           <input
+            ref={fileInput}
             id={fileId}
             type="file"
             accept="image/*,.heic,.heif"
             className="peer sr-only"
-            onChange={(ev) => {
-              const file = ev.target.files?.[0];
-              if (file) {
-                setPhoto({ file, url: URL.createObjectURL(file) });
-                setRemovePhoto(false);
-              }
-            }}
+            onChange={(ev) => choose(ev.target.files?.[0])}
           />
           <label
             htmlFor={fileId}

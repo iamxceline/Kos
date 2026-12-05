@@ -41,9 +41,19 @@ async function login(page, email) {
   await page.fill("#password", "kosfamily");
   await Promise.all([page.waitForURL(`${BASE}/`), page.click("button[type=submit]")]);
 }
+// Waits (up to 10s) for every image to finish loading; false if any never does.
 async function imagesLoaded(page, selector = "main img") {
   await page.waitForLoadState("networkidle");
-  return page.$$eval(selector, (imgs) => imgs.length > 0 && imgs.every((i) => i.complete && i.naturalWidth > 0));
+  return page
+    .waitForFunction(
+      (sel) => {
+        const imgs = [...document.querySelectorAll(sel)];
+        return imgs.length > 0 && imgs.every((i) => i.complete && i.naturalWidth > 0);
+      },
+      selector,
+      { timeout: 10_000 },
+    )
+    .then(() => true, () => false);
 }
 function ok(label) {
   console.log(`ok - ${label}`);
@@ -159,15 +169,113 @@ ok("Cookbook search (all words) and category filter work");
 
 // 9. Gogo edits her profile and adds a photo.
 await g.goto(`${BASE}/profile/edit`);
+// Picked straight away, even before the page has finished loading.
 await g.locator('input[type="file"]').setInputFiles(resolve(assets, "gogo-dombolo-card.png"));
+await g.getByAltText("Your new photo").waitFor();
 await g.fill("#bio", "Keeper of the old ways.");
 await Promise.all([g.waitForURL(/\/profile\?saved=1/), g.getByRole("button", { name: "Save" }).click()]);
 await g.getByText("Keeper of the old ways.").waitFor();
-assert.ok(await imagesLoaded(g, "main img"));
+assert.ok(await imagesLoaded(g, "main img"), "profile photo loads");
 await shot(g, "gogo-profile");
 ok("Gogo updates her profile and photo");
 
-// 10. Celine removes Gogo: access ends both ways.
+// 10. Emily likes and saves Gogo's recipe from her feed.
+await emily.goto(`${BASE}/`);
+const post = emily.locator("article", { has: emily.getByRole("heading", { name: TITLE }) });
+await post.getByRole("button", { name: /^Like/ }).click();
+await post.locator('button[aria-pressed="true"]', { hasText: "Liked" }).waitFor();
+await post.getByRole("button", { name: /^Save/ }).click();
+await emily.getByText("Saved to your cookbook").waitFor();
+await emily.waitForLoadState("networkidle");
+await shot(emily, "emily-likes-and-saves");
+await emily.reload();
+assert.equal(await post.getByRole("button", { name: /^Liked/ }).getAttribute("aria-pressed"), "true", "like is saved");
+assert.equal(await post.getByRole("button", { name: /^Saved/ }).getAttribute("aria-pressed"), "true", "save is saved");
+await emily.goto(`${BASE}/cookbook?tab=saved`);
+await emily.getByText(TITLE).waitFor();
+ok("Emily likes and saves Gogo's recipe; both stick");
+
+// 11. Share copies a link that only family can open.
+await emily.goto(recipeUrl);
+await emily.getByRole("button", { name: "Share" }).click();
+await emily.getByText("Link copied. Only family on Kos can open it.").waitFor();
+assert.equal(await emily.evaluate(() => navigator.clipboard.readText()), recipeUrl);
+ok("Share copies the recipe link");
+
+// 12. Emily asks a question; Gogo is notified and replies; Emily is notified.
+await emily.getByLabel("Add a comment").fill("How long do you soak the beans?");
+await emily.getByRole("button", { name: "Post" }).click();
+await emily.getByText("How long do you soak the beans?").waitFor();
+await g.goto(`${BASE}/`);
+await g.getByRole("link", { name: /Notifications, \d+ unread/ }).waitFor();
+await g.goto(`${BASE}/notifications`);
+await g.getByText(`commented on your ${TITLE}`).waitFor();
+await g.getByText(`liked your ${TITLE}`).waitFor();
+await g.getByText(`made your ${TITLE}!`).waitFor();
+await g.waitForLoadState("networkidle");
+assert.ok(await g.getByRole("heading", { name: "New" }).isVisible(), "new items stay highlighted while open");
+await shot(g, "gogo-notifications");
+await Promise.all([g.waitForURL(/#c-/), g.getByText(`commented on your ${TITLE}`).click()]);
+await g.getByRole("button", { name: "Reply", exact: true }).first().click();
+await g.getByLabel("Reply to Emily").fill("Overnight, at least eight hours.");
+await g.locator("form", { has: g.getByLabel("Reply to Emily") }).getByRole("button", { name: "Reply" }).click();
+await g.getByText("Overnight, at least eight hours.").waitFor();
+await g.waitForLoadState("networkidle");
+await shot(g, "recipe-conversation");
+await g.goto(`${BASE}/`);
+assert.equal(await g.getByRole("link", { name: /unread/ }).count(), 0, "seen notifications are marked read");
+await emily.goto(`${BASE}/notifications`);
+await emily.getByText(`replied to you on ${TITLE}`).waitFor();
+ok("Comments and replies work, and notify the right people");
+
+// 13. Unliking takes the notification back; switching likes off stops new ones.
+await emily.goto(recipeUrl);
+await emily.getByRole("button", { name: /^Liked/ }).click();
+await emily.getByRole("button", { name: /^Like\b/ }).waitFor();
+await emily.waitForLoadState("networkidle");
+await g.goto(`${BASE}/notifications`);
+await g.getByText(`commented on your ${TITLE}`).waitFor();
+assert.equal(await g.getByText(`liked your ${TITLE}`).count(), 0, "unlike removes the notification");
+await g.goto(`${BASE}/notifications/settings`);
+await g.getByRole("switch", { name: "Likes" }).click();
+await g.getByText("Off", { exact: true }).waitFor();
+await shot(g, "notification-settings");
+await g.reload();
+assert.equal(await g.getByRole("switch", { name: "Likes" }).getAttribute("aria-checked"), "false");
+await emily.getByRole("button", { name: /^Like\b/ }).click();
+await emily.getByRole("button", { name: /^Liked/ }).waitFor();
+await emily.waitForLoadState("networkidle");
+await g.goto(`${BASE}/notifications`);
+await g.getByText(`commented on your ${TITLE}`).waitFor();
+assert.equal(await g.getByText(`liked your ${TITLE}`).count(), 0, "likes switched off");
+ok("Unliking and notification settings are respected");
+
+// 14. Gogo edits her recipe: adds a tip and removes the meal photo.
+await g.goto(recipeUrl);
+const mealSrc = await g.getByRole("img", { name: TITLE, exact: true }).getAttribute("src");
+await g.getByRole("link", { name: "Edit recipe" }).click();
+await g.locator("#title").waitFor();
+assert.equal(await g.locator("#title").inputValue(), TITLE, "form starts with the saved recipe");
+await g.locator("fieldset", { hasText: "Photos of the finished dish" }).getByRole("button", { name: "Remove photo 1" }).click();
+await g.fill("#notes", "Don’t rush it.");
+await shot(g, "edit-recipe");
+await Promise.all([g.waitForURL(/\?edited=1/), g.getByRole("button", { name: "Save changes" }).click()]);
+await g.getByText("Saved. Your family will see the updated recipe.").waitFor();
+await g.getByText("Don’t rush it.").waitFor();
+assert.equal(await g.getByRole("img", { name: TITLE, exact: true }).count(), 0, "meal photo removed");
+assert.ok(await imagesLoaded(g), "the handwritten card is kept");
+assert.equal((await g.request.get(`${BASE}${mealSrc}`)).status(), 404, "removed photo is deleted");
+ok("Gogo edits her recipe and removes a photo");
+
+// 15. Emily deletes her question; the reply goes with it.
+await emily.goto(recipeUrl);
+await emily.locator("li", { hasText: "How long do you soak the beans?" }).getByRole("button", { name: "Delete" }).first().click();
+await emily.getByRole("button", { name: "Yes, delete" }).click();
+await emily.waitForFunction(() => !document.body.innerText.includes("How long do you soak the beans?"));
+assert.equal(await emily.getByText("Overnight, at least eight hours.").count(), 0);
+ok("Deleting a comment removes its replies");
+
+// 16. Celine removes Gogo: access ends both ways.
 await celine.goto(`${BASE}/family`);
 await celine.getByRole("button", { name: "Remove Gogo" }).click();
 await celine.getByRole("button", { name: "Yes, remove" }).click();

@@ -2,7 +2,10 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 
-export type PickedPhoto = { id: string; file: File; url: string };
+/** A new photo (`file`) or one already saved with the recipe (`path`). */
+export type PickedPhoto = { id: string; url: string; file?: File; path?: string };
+
+const isPreview = (url: string) => url.startsWith("blob:");
 
 /**
  * A large, friendly "add photos" control with thumbnails. Works with the phone
@@ -33,9 +36,15 @@ export function PhotoPicker({
   // Free preview memory when photos are removed or the form unmounts.
   const urls = useRef(new Set<string>());
   useEffect(() => {
-    photos.forEach((p) => urls.current.add(p.url));
+    photos.forEach((p) => isPreview(p.url) && urls.current.add(p.url));
   }, [photos]);
   useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), []);
+
+  // Photos picked on a slow connection, before the page finished loading.
+  useEffect(() => {
+    if (input.current?.files?.length) add(input.current.files);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on first load
+  }, []);
 
   function add(files: FileList | null) {
     if (!files?.length) return;
@@ -51,7 +60,7 @@ export function PhotoPicker({
 
   function remove(id: string, index: number) {
     const photo = photos.find((p) => p.id === id);
-    if (photo) {
+    if (photo && isPreview(photo.url)) {
       URL.revokeObjectURL(photo.url);
       urls.current.delete(photo.url);
     }

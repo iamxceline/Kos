@@ -329,3 +329,46 @@ test("notification preferences are respected", async () => {
   const { data } = await stembi.sb.from("notifications").select("type").eq("type", "new_recipe");
   assert.equal(data.length, 0);
 });
+
+test("unliking takes back the 'liked your recipe' notification", async () => {
+  const likeNotes = async () =>
+    (await celine.sb.from("notifications").select("id").eq("type", "recipe_liked").eq("actor_id", stembi.id).eq("recipe_id", roastId)).data;
+  assert.ifError((await stembi.sb.from("likes").insert({ recipe_id: roastId, user_id: stembi.id })).error);
+  assert.equal((await likeNotes()).length, 1);
+  assert.ifError((await stembi.sb.from("likes").delete().eq("recipe_id", roastId).eq("user_id", stembi.id)).error);
+  assert.equal((await likeNotes()).length, 0);
+});
+
+test("only the author can edit a recipe, and only with their own photos", async () => {
+  const edit = (user, fields) =>
+    user.sb.rpc("update_recipe", { p_recipe: roastId, p_title: "Sunday roast chicken", ...fields });
+
+  // Family can read it but not change it.
+  assert.ok((await edit(stembi, { p_title: "Hacked", p_body: "x" })).error);
+  // Nobody can attach someone else's upload.
+  const stembiPhoto = await upload(stembi);
+  assert.ok((await edit(celine, { p_media: [{ path: stembiPhoto, kind: "handwritten" }] })).error);
+  // Removing every photo and all text is refused: a recipe needs content.
+  assert.ok((await edit(celine, { p_media: [] })).error);
+
+  // Celine swaps her meal photo for a new one and adds a typed version.
+  const newMeal = await upload(celine);
+  const { data: removed, error } = await edit(celine, {
+    p_body: "Rub with butter under the skin.",
+    p_media: [
+      { path: cardPath, kind: "handwritten" },
+      { path: newMeal, kind: "meal" },
+    ],
+  });
+  assert.ifError(error);
+  assert.deepEqual(removed, [mealPath]);
+  const { data: media } = await stembi.sb.from("recipe_media").select("storage_path,kind").eq("recipe_id", roastId).order("position");
+  assert.deepEqual(media, [
+    { storage_path: cardPath, kind: "handwritten" },
+    { storage_path: newMeal, kind: "meal" },
+  ]);
+  assert.equal(await canDownload(stembi, newMeal), true);
+  assert.equal(await canDownload(stembi, mealPath), false, "A detached photo is no longer viewable");
+  const { data: recipe } = await stembi.sb.from("recipes").select("title,body").eq("id", roastId).single();
+  assert.deepEqual(recipe, { title: "Sunday roast chicken", body: "Rub with butter under the skin." });
+});
