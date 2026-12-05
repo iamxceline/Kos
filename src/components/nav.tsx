@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Suspense } from "react";
 import { CookbookIcon, FamilyIcon, HomeIcon, PlusIcon, ProfileIcon } from "./icons";
 
 const TABS = [
@@ -18,7 +19,18 @@ function isActive(pathname: string, href: string) {
 
 /** Bottom tab bar on phones. */
 export function BottomNav() {
-  const pathname = usePathname();
+  return (
+    <Suspense fallback={<BottomNavView pathname="" />}>
+      <BottomNavLive />
+    </Suspense>
+  );
+}
+
+function BottomNavLive() {
+  return <BottomNavView pathname={usePathname()} />;
+}
+
+function BottomNavView({ pathname }: { pathname: string }) {
   return (
     <nav
       aria-label="Main"
@@ -60,7 +72,18 @@ export function BottomNav() {
 
 /** The same five destinations, as a row of links in the header on wider screens. */
 export function TopNav() {
-  const pathname = usePathname();
+  return (
+    <Suspense fallback={<TopNavView pathname="" />}>
+      <TopNavLive />
+    </Suspense>
+  );
+}
+
+function TopNavLive() {
+  return <TopNavView pathname={usePathname()} />;
+}
+
+function TopNavView({ pathname }: { pathname: string }) {
   return (
     <nav aria-label="Main" className="hidden md:block">
       <ul className="flex items-center gap-1">

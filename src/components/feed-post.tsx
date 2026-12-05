@@ -2,15 +2,20 @@ import Link from "next/link";
 import type { FeedRecipe, FeedRecreation, Person } from "@/lib/feed";
 import { CATEGORY_LABELS, friendlyDate, possessive } from "@/lib/format";
 import { BookmarkIcon, CommentIcon, HeartIcon, PotIcon, ShareIcon } from "./icons";
-import { Avatar, mediaUrl } from "./ui";
+import { PrivateImage } from "./private-image";
+import { Avatar } from "./ui";
 
 function Byline({ person, date, children }: { person: Person; date: string; children?: React.ReactNode }) {
   return (
     <div className="flex items-center gap-3 px-5">
-      <Avatar name={person.display_name} path={person.avatar_path} size={42} />
+      <Link href={`/people/${person.username}`} tabIndex={-1} aria-hidden="true">
+        <Avatar name={person.display_name} path={person.avatar_path} size={42} />
+      </Link>
       <div className="min-w-0 flex-1 leading-tight">
         <p className="truncate">
-          <span className="font-semibold text-ink">{person.display_name}</span>
+          <Link href={`/people/${person.username}`} className="font-semibold text-ink hover:text-paprika">
+            {person.display_name}
+          </Link>
           {children}
         </p>
         <p className="mt-0.5 text-sm text-ink-soft">
@@ -18,13 +23,6 @@ function Byline({ person, date, children }: { person: Person; date: string; chil
         </p>
       </div>
     </div>
-  );
-}
-
-function PrivateImage({ path, alt, className = "" }: { path: string; alt: string; className?: string }) {
-  return (
-    // eslint-disable-next-line @next/next/no-img-element -- private, permission-checked images
-    <img src={mediaUrl("recipe-media", path)} alt={alt} loading="lazy" className={className} />
   );
 }
 

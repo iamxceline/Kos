@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test:privacy": "node --env-file=.env.local --test --test-concurrency=1 tests/*.test.mjs",
-    "seed:sample": "node --env-file=.env.local scripts/seed-sample-data.mjs"
+    "seed:sample": "node --env-file=.env.local scripts/seed-sample-data.mjs",
+    "test:e2e": "node tests/e2e-flow.mjs"
   },
   "dependencies": {
     "@fontsource-variable/fraunces": "^5.3.0",

@@ -178,3 +178,64 @@ export function EmptyState({
     </div>
   );
 }
+
+const inputBase =
+  "rounded-soft border border-line bg-paper px-4 text-[1.05rem] text-ink placeholder:text-ink-soft/70 focus:border-ink/50 focus:outline-none focus-visible:outline-2 focus-visible:outline-paprika aria-invalid:border-paprika";
+
+export function TextArea({
+  label,
+  hint,
+  error,
+  id,
+  className = "",
+  ...input
+}: React.TextareaHTMLAttributes<HTMLTextAreaElement> & {
+  label: string;
+  hint?: string;
+  error?: string;
+  id: string;
+}) {
+  const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || undefined;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="text-[0.95rem] font-semibold text-ink">
+        {label}
+      </label>
+      {hint && (
+        <p id={`${id}-hint`} className="-mt-0.5 text-sm text-ink-soft">
+          {hint}
+        </p>
+      )}
+      <textarea
+        id={id}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy}
+        className={`${inputBase} min-h-32 py-3 leading-relaxed ${className}`}
+        {...input}
+      />
+      {error && (
+        <p id={`${id}-error`} className="text-sm font-medium text-paprika">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function Select({
+  label,
+  id,
+  children,
+  ...select
+}: React.SelectHTMLAttributes<HTMLSelectElement> & { label: string; id: string }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="text-[0.95rem] font-semibold text-ink">
+        {label}
+      </label>
+      <select id={id} className={`${inputBase} min-h-12 appearance-none bg-[length:12px] bg-[right_1rem_center] bg-no-repeat pr-10`} style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%2365554a' stroke-width='1.6'/%3E%3C/svg%3E\")" }} {...select}>
+        {children}
+      </select>
+    </div>
+  );
+}
