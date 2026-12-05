@@ -1,0 +1,10 @@
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Runs the Next.js server parts (logins, private pages, photo checks) on Netlify.
+[[plugins]]
+  package = "@netlify/plugin-nextjs"

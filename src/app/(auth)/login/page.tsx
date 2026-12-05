@@ -7,7 +7,11 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const params = await searchParams;
   const next = typeof params.next === "string" ? params.next : "/";
   const notice =
-    params.confirm === "failed" ? "That link has expired or was already used. Please log in." : undefined;
+    params.confirm === "done"
+      ? "Your email is confirmed. Log in below to step inside."
+      : params.confirm === "failed"
+        ? "That link has expired or was already used. Please log in."
+        : undefined;
 
   return (
     <div className="pt-6">

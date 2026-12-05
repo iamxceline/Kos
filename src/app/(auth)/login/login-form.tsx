@@ -11,7 +11,7 @@ export function LoginForm({ next, notice }: { next: string; notice?: string }) {
   return (
     <form action={action} className="flex flex-col gap-5" noValidate>
       <input type="hidden" name="next" value={next} />
-      {notice && !state.error && <FormMessage>{notice}</FormMessage>}
+      {notice && !state.error && <FormMessage tone="info">{notice}</FormMessage>}
       {state.error && <FormMessage>{state.error}</FormMessage>}
       <Field
         id="email"
